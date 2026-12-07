@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101820">
+<title>Chess Assistant</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{--bg:#101820;--panel:#1b2935;--panel2:#243644;--text:#f3f6f8;--muted:#a9bac6;--accent:#54d6a0;--light:#e8edf0;--dark:#72918b;--select:#f6d365}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0c141b,#172936);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:18px 14px 36px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.brand{font-weight:900;letter-spacing:1.4px;font-size:20px}.brand span{color:var(--accent)}.tag{font-size:11px;color:var(--accent);border:1px solid #347b62;padding:5px 9px;border-radius:99px}
+.panel{background:rgba(27,41,53,.96);border:1px solid #304654;border-radius:18px;padding:14px;margin-bottom:13px;box-shadow:0 10px 30px #0003}
+.status{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.status strong{font-size:15px}.status small{color:var(--muted)}
+.board-wrap{max-width:560px;margin:auto}.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:5px solid #314753;border-radius:8px;overflow:hidden;box-shadow:0 12px 35px #0006}
+.square{position:relative;display:flex;align-items:center;justify-content:center;border:0;padding:0;aspect-ratio:1;font-size:clamp(27px,8vw,57px);line-height:1;cursor:pointer;user-select:none}
+.light{background:var(--light)}.dark{background:var(--dark)}.square.selected{box-shadow:inset 0 0 0 5px var(--select)}.square.target:after{content:"";position:absolute;width:25%;height:25%;border-radius:50%;background:#163d2e99}.square.capture:after{content:"";position:absolute;inset:4px;border:4px solid #163d2e99;border-radius:50%}
+.piece.white{color:#fff;text-shadow:0 1px 2px #17212a,1px 1px 1px #17212a,-1px -1px 1px #17212a}.piece.black{color:#17212a;text-shadow:0 1px 1px #fff8}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:13px}
+button{border:1px solid #3b5665;background:var(--panel2);color:var(--text);padding:11px 9px;border-radius:11px;font-weight:650;cursor:pointer}button.primary{background:var(--accent);color:#10231b;border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:10px}.info-card{background:#14222c;border-radius:12px;padding:12px;min-width:0}.info-card small{display:block;color:var(--muted);margin-bottom:5px}.info-card strong{font-size:14px}
+.move-list{max-height:115px;overflow:auto;color:#d5e0e6;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center}.row input{min-width:0;flex:1;background:#101c25;color:white;border:1px solid #405866;border-radius:10px;padding:11px}
+.hint{color:var(--accent);font-weight:700}.note{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 2px 0}
+@media(min-width:620px){main{padding-top:28px}.workspace{display:grid;grid-template-columns:minmax(300px,1.15fr) minmax(230px,.85fr);gap:14px;align-items:start}.workspace .panel{margin-bottom:0}.side .panel{margin-bottom:13px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><div class="brand">♟ CHESS <span>ASSISTANT</span></div><div class="tag">PROTÓTIPO 1.0</div></header>
+  <div class="workspace">
+    <section class="panel">
+      <div class="status"><strong id="status">Brancas jogam</strong><small id="turn">Turno 1</small></div>
+      <div class="board-wrap"><div class="board" id="board" aria-label="Tabuleiro de xadrez"></div></div>
+      <div class="controls">
+        <button id="undo">↶ Desfazer</button><button id="reset">Reiniciar</button><button class="primary" id="hint">💡 Sugerir</button>
+      </div>
+    </section>
+    <aside class="side">
+      <section class="panel">
+        <div class="info">
+          <div class="info-card"><small>Melhor jogada (Stockfish)</small><strong id="suggestion">Aguardando análise</strong></div>
+          <div class="info-card"><small>Posição</small><strong id="position">Inicial</strong></div>
+        </div>
+        <p class="note" id="message">Toque em uma peça e depois na casa de destino. As casas legais serão destacadas.</p>
+        <div class="row" style="margin-top:10px"><button class="primary" id="analyze" style="flex:1">Analisar com Stockfish</button><span id="engineState" class="note">Motor não iniciado</span></div>
+      </section>
+      <section class="panel">
+        <strong>Histórico de jogadas</strong>
+        <div class="move-list" id="moves" style="margin-top:8px">Nenhuma jogada ainda.</div>
+      </section>
+      <section class="panel">
+        <strong>Carregar posição (FEN)</strong>
+        <p class="note">Cole um código FEN para abrir uma posição específica.</p>
+        <div class="row" style="margin-top:10px"><input id="fenInput" placeholder="Cole o FEN aqui"><button id="loadFen">Abrir</button></div>
+        <button id="copyFen" style="width:100%;margin-top:8px">Copiar FEN atual</button>
+      </section>
+    </aside>
+  </div>
+  <p class="note">O Stockfish é carregado pela internet. A análise pode demorar alguns segundos e depende do suporte do navegador a Web Workers e WebAssembly. Este protótipo não está conectado ao aplicativo “Xadrez Jogar e Aprender”.</p>
+</main>
+<script>
+const game = new Chess();
+const boardEl = document.getElementById('board');
+const files = 'abcdefgh';
+const glyphs = {wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
+let selected = null;
+let legalTargets = [];
+let lastMove = null;
+
+function squareName(row,col){return files[col]+(8-row)}
+function render(){
+  boardEl.innerHTML='';
+  const board=game.board();
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const name=squareName(r,c), piece=board[r][c];
+    const el=document.createElement('button');
+    el.className='square '+((r+c)%2===0?'light':'dark');
+    el.setAttribute('aria-label',name+(piece?' '+piece.color+' '+piece.type:''));
+    if(selected===name)el.classList.add('selected');
+    if(legalTargets.includes(name))el.classList.add(piece?'capture':'target');
+    if(lastMove&&(lastMove.from===name||lastMove.to===name))el.style.backgroundImage='linear-gradient(#f6d36555,#f6d36555)';
+    if(piece){const span=document.createElement('span');span.className='piece '+(piece.color==='w'?'white':'black');span.textContent=glyphs[piece.color+piece.type];el.appendChild(span);}
+    el.addEventListener('click',()=>tapSquare(name));
+    boardEl.appendChild(el);
+  }
+  updateInfo();
+}
+function tapSquare(name){
+  if(game.game_over())return;
+  const piece=game.get(name);
+  if(selected){
+    const move=game.move({from:selected,to:name,promotion:'q'});
+    if(move){lastMove={from:move.from,to:move.to};selected=null;legalTargets=[];document.getElementById('message').textContent='Jogada: '+move.san;render();return;}
+    if(piece&&piece.color===game.turn()){selectPiece(name);return;}
+    selected=null;legalTargets=[];document.getElementById('message').textContent='Movimento ilegal. Escolha uma casa destacada.';render();return;
+  }
+  if(piece&&piece.color===game.turn())selectPiece(name);
+}
+function selectPiece(name){selected=name;legalTargets=game.moves({square:name,verbose:true}).map(m=>m.to);document.getElementById('message').textContent=legalTargets.length?'Escolha uma das casas destacadas.':'Essa peça não tem movimentos legais.';render();}
+function updateInfo(){
+  const turn=game.turn()==='w'?'Brancas':'Pretas';
+  document.getElementById('turn').textContent='Turno '+game.move_number();
+  let status=turn+' jogam';
+  if(game.in_checkmate())status='Xeque-mate!';
+  else if(game.in_draw())status='Empate';
+  else if(game.in_check())status+=' · Xeque';
+  document.getElementById('status').textContent=status;
+  document.getElementById('position').textContent=game.history().length?'Em andamento':'Inicial';
+  const history=game.history();
+  if(!history.length)document.getElementById('moves').textContent='Nenhuma jogada ainda.';
+  else {let out='';for(let i=0;i<history.length;i+=2)out+=(Math.floor(i/2)+1)+'. '+history[i]+' '+(history[i+1]||'')+'　';document.getElementById('moves').textContent=out;}
+  document.getElementById('undo').disabled=history.length===0;
+}
+let engine=null, engineReady=false, analysisBusy=false, engineTimer=null;
+const engineState=document.getElementById('engineState');
+function startEngine(){
+  if(engine||analysisBusy)return;
+  analysisBusy=true;engineState.textContent='Baixando Stockfish 16…';
+  try{
+    const workerCode=`self.Module={locateFile:(file)=>'https://unpkg.com/stockfish@16.0.0/src/'+file};importScripts('https://unpkg.com/stockfish@16.0.0/src/stockfish-nnue-16-single.js');`;
+    const blob=new Blob([workerCode],{type:'application/javascript'});
+    engine=new Worker(URL.createObjectURL(blob));
+    engine.onmessage=(event)=>{
+      const line=String(event.data||'');
+      if(line==='uciok'){engine.postMessage('isready');}
+      if(line==='readyok'){engineReady=true;analysisBusy=false;engineState.textContent='Stockfish pronto ✓';}
+      if(line.startsWith('info ')){
+        const cp=line.match(/\bscore cp (-?\d+)/), mate=line.match(/\bscore mate (-?\d+)/), pv=line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+        if(pv){
+          let score=cp? (Number(cp[1])/100).toFixed(2)+' peões':mate?'mate em '+mate[1]:'avaliando';
+          document.getElementById('suggestion').textContent=pv[1]+' · '+score;
+        }
+      }
+      if(line.startsWith('bestmove ')){
+        const uci=line.split(/\s+/)[1];
+        if(uci&&uci!=='(none)'){
+          const from=uci.slice(0,2),to=uci.slice(2,4);
+          document.getElementById('message').textContent='Stockfish recomenda '+from+' → '+to+'. A jogada foi apenas sugerida, não executada.';
+          selected=from;legalTargets=game.moves({square:from,verbose:true}).map(m=>m.to);render();
+        }
+        analysisBusy=false;
+      }
+    };
+    engine.onerror=()=>{engineState.textContent='Falha de rede ou navegador';analysisBusy=false;document.getElementById('message').textContent='Não foi possível iniciar o Stockfish 16. Confira a conexão e tente abrir o arquivo em uma página hospedada (por exemplo, Replit), pois alguns navegadores bloqueiam workers em arquivos locais.';};
+    engine.postMessage('uci');
+  }catch(e){analysisBusy=false;engineState.textContent='Indisponível';document.getElementById('message').textContent='Este navegador não conseguiu iniciar o motor de xadrez.';}
+}
+function analyzePosition(){
+  if(game.game_over()){document.getElementById('suggestion').textContent='Partida encerrada';return;}
+  if(!engineReady){startEngine();document.getElementById('message').textContent='Carregando Stockfish. Toque em Analisar novamente quando aparecer “Stockfish pronto”.';return;}
+  if(analysisBusy)return;
+  analysisBusy=true;document.getElementById('suggestion').textContent='Calculando…';
+  engine.postMessage('stop');
+  engine.postMessage('position fen '+game.fen());
+  engine.postMessage('go depth 14');
+  document.getElementById('message').textContent='Stockfish está calculando a posição atual. Aguarde a melhor jogada.';
+}
+document.getElementById('undo').onclick=()=>{const m=game.undo();if(m)lastMove=null;selected=null;legalTargets=[];document.getElementById('suggestion').textContent='Aguardando análise';render();};
+document.getElementById('reset').onclick=()=>{game.reset();selected=null;legalTargets=[];lastMove=null;document.getElementById('suggestion').textContent='Aguardando análise';document.getElementById('message').textContent='Partida reiniciada. Brancas jogam.';render();};
+document.getElementById('hint').onclick=analyzePosition;
+document.getElementById('analyze').onclick=analyzePosition;
+document.getElementById('copyFen').onclick=async()=>{try{await navigator.clipboard.writeText(game.fen());document.getElementById('message').textContent='FEN copiado!';}catch(e){document.getElementById('fenInput').value=game.fen();document.getElementById('message').textContent='FEN colocado no campo para copiar manualmente.';}};
+document.getElementById('loadFen').onclick=()=>{const fen=document.getElementById('fenInput').value.trim();try{const test=new Chess(fen);if(test.load(fen)===false)throw Error();game.load(fen);selected=null;legalTargets=[];lastMove=null;document.getElementById('suggestion').textContent='Posição carregada';document.getElementById('message').textContent='Posição FEN carregada com sucesso.';render();}catch(e){document.getElementById('message').textContent='FEN inválido. Confira o código e tente novamente.';}};
+render();
+</script>
+</body>
+  </html>
