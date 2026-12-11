@@ -115,36 +115,84 @@ function updateInfo(){
 let engine=null, engineReady=false, analysisBusy=false, engineTimer=null;
 const engineState=document.getElementById('engineState');
 function startEngine(){
-  if(engine||analysisBusy)return;
-  analysisBusy=true;engineState.textContent='Baixando Stockfish 16…';
-  try{
-    const workerCode=`self.Module={locateFile:(file)=>'https://unpkg.com/stockfish@16.0.0/src/'+file};importScripts('https://unpkg.com/stockfish@16.0.0/src/stockfish-nnue-16-single.js');`;
-    const blob=new Blob([workerCode],{type:'application/javascript'});
-    engine=new Worker(URL.createObjectURL(blob));
-    engine.onmessage=(event)=>{
-      const line=String(event.data||'');
-      if(line==='uciok'){engine.postMessage('isready');}
-      if(line==='readyok'){engineReady=true;analysisBusy=false;engineState.textContent='Stockfish pronto ✓';}
+  if(engine || analysisBusy) return;
+  analysisBusy = true;
+  engineState.textContent = 'Baixando Stockfish 16…';
+  try {
+    const base = 'https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/';
+    const workerCode =
+      "self.Module = {" +
+      "locateFile: function(file) { return '" + base + "' + file; }" +
+      "};" +
+      "importScripts('" + base + "stockfish-nnue-16-single.js');";
+    const blob = new Blob([workerCode], {
+      type: 'application/javascript'
+    });
+    const workerUrl = URL.createObjectURL(blob);
+    engine = new Worker(workerUrl);
+    engine.onmessage = (event) => {
+      const line = String(event.data || '');
+      if(line === 'uciok'){
+        engine.postMessage('isready');
+      }
+      if(line === 'readyok'){
+        engineReady = true;
+        analysisBusy = false;
+        engineState.textContent = 'Stockfish pronto ✓';
+        URL.revokeObjectURL(workerUrl);
+      }
       if(line.startsWith('info ')){
-        const cp=line.match(/\bscore cp (-?\d+)/), mate=line.match(/\bscore mate (-?\d+)/), pv=line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+        const cp = line.match(/\bscore cp (-?\d+)/);
+        const mate = line.match(/\bscore mate (-?\d+)/);
+        const pv = line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
         if(pv){
-          let score=cp? (Number(cp[1])/100).toFixed(2)+' peões':mate?'mate em '+mate[1]:'avaliando';
-          document.getElementById('suggestion').textContent=pv[1]+' · '+score;
+          let score = cp
+            ? (Number(cp[1])/100).toFixed(2) + ' peões'
+            : mate
+              ? 'mate em ' + mate[1]
+              : 'avaliando';
+          document.getElementById('suggestion').textContent =
+            pv[1] + ' · ' + score;
         }
       }
       if(line.startsWith('bestmove ')){
-        const uci=line.split(/\s+/)[1];
-        if(uci&&uci!=='(none)'){
-          const from=uci.slice(0,2),to=uci.slice(2,4);
-          document.getElementById('message').textContent='Stockfish recomenda '+from+' → '+to+'. A jogada foi apenas sugerida, não executada.';
-          selected=from;legalTargets=game.moves({square:from,verbose:true}).map(m=>m.to);render();
+        const uci = line.split(/\s+/)[1];
+        if(uci && uci !== '(none)'){
+          const from = uci.slice(0,2);
+          const to = uci.slice(2,4);
+          document.getElementById('message').textContent =
+            'Stockfish recomenda ' + from + ' → ' + to +
+            '. A jogada foi apenas sugerida, não executada.';
+          selected = from;
+          legalTargets = game.moves({
+            square: from,
+            verbose: true
+          }).map(m => m.to);
+
+          render();
         }
-        analysisBusy=false;
+
+        analysisBusy = false;
       }
     };
-    engine.onerror=()=>{engineState.textContent='Falha de rede ou navegador';analysisBusy=false;document.getElementById('message').textContent='Não foi possível iniciar o Stockfish 16. Confira a conexão e tente abrir o arquivo em uma página hospedada (por exemplo, Replit), pois alguns navegadores bloqueiam workers em arquivos locais.';};
+    engine.onerror = (event) => {
+      engineState.textContent = 'Erro ao carregar motor';
+      document.getElementById('message').textContent =
+        'Não foi possível carregar o Stockfish. Verifique a conexão e tente novamente.';
+      engine = null;
+      engineReady = false;
+      analysisBusy = false;
+      URL.revokeObjectURL(workerUrl);
+    };
     engine.postMessage('uci');
-  }catch(e){analysisBusy=false;engineState.textContent='Indisponível';document.getElementById('message').textContent='Este navegador não conseguiu iniciar o motor de xadrez.';}
+  } catch(e) {
+    engine = null;
+    engineReady = false;
+    analysisBusy = false;
+    engineState.textContent = 'Indisponível';
+    document.getElementById('message').textContent =
+      'O navegador não conseguiu iniciar o Stockfish.';
+  }
 }
 function analyzePosition(){
   if(game.game_over()){document.getElementById('suggestion').textContent='Partida encerrada';return;}
@@ -165,4 +213,4 @@ document.getElementById('loadFen').onclick=()=>{const fen=document.getElementByI
 render();
 </script>
 </body>
-  </html>
+</html>
